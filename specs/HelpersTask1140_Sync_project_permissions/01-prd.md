@@ -16,23 +16,27 @@
     [`idea.md`](/specs/HelpersTask1140_Sync_project_permissions/idea.md)
   - The issue:
     [gpsaggese/gpsaggese.github.io issue 1140](https://github.com/gpsaggese/gpsaggese.github.io/issues/1140)
-  - The projects and the people:
+  - The projects and their links:
     [`contributors.md`](https://github.com/gpsaggese/gpsaggese.github.io/blob/master/research/contributors.md)
     in the repo `gpsaggese/gpsaggese.github.io`
+  - The people: `permissions.md`, see [`R24`](#r24-file-of-the-table)
   - Existing code that calls the same services:
     - [`hgoogle_drive_api.py`](/helpers/hgoogle_drive_api.py)
     - [`asana_utils.py`](/helpers/asana_utils.py)
     - [`invite_gh_contributors.py`](/dev_scripts_helpers/github/invite_gh_contributors.py)
 - Terms:
-  - **Table**: the Contributors table, with one row per person
+  - **Table**: the table in `permissions.md`, with one row per person or bot
+  - **Bot**: an account that a program uses, e.g., a Google service account. In this
+    document "person" also means a bot, see [`R25`](#r25-bots)
   - **Team**: the people that the table assigns to a project
   - **Owner**: the person in the row with role `owner`, i.e., GP
   - **Drive owner**: the account with the role `owner` on a Drive folder, which can
     be a person other than GP
+  - **Board owner**: the owner of an Asana board, who can be a person other than GP
   - **Direct member**: an account with access given on the resource itself, not
     through a parent folder, a group, a team, or a workspace
-- The ids of the requirements and of the questions are stable. The requirements are
-  ordered by group, so a higher id can come before a lower one
+- The ids of the requirements are stable. The requirements are ordered by group, so a
+  higher id can come before a lower one
 
 ## Users and Use Cases
 
@@ -48,8 +52,8 @@
 
 ### `R1` (Project lookup)
 
-- `--project <NAME>` selects the one project whose H3 title matches `<NAME>`, without
-  regard to case
+- `--project <NAME>` selects the one project of `contributors.md` whose H3 title
+  matches `<NAME>`, without regard to case
   - A match is the full title, the part before `(`, or the part inside `()`
     - E.g., `CAASL` matches `CAASL (Causal Analysis of Agent Skill and Luck)`
   - With no match, or more than one, the run stops with an error and changes nothing
@@ -57,20 +61,32 @@
 ### `R2` (Resources of a project)
 
 - The resources are the links in the `Google drive`, `GitHub project`, and
-  `Asana board` entries of the section of the project
+  `Asana board` entries of the section of the project in `contributors.md`
   - All the folders of a `Google drive` entry are used
   - A `/views/<N>` suffix in a GitHub project link is ignored
   - An empty entry is reported as skipped, and the run goes on
   - A link that is not a resource of the service of its entry is reported, and the
     run goes on
   - A Drive or Asana link of the right type that the tool cannot read stops an
-    update, as in [`R16`](#r16-backup-before-the-first-change)
+    update and a restore, as in [`R16`](#r16-backup-before-the-first-change)
+
+### `R24` (File of the table)
+
+- The table is a Markdown table in its own file, and `--permissions_file <FILE>`
+  points to the file
+  - The default is `~/.set_perms/permissions.md`, outside of any Git repo, since the
+    file holds personal emails
+  - The columns are those of the Contributors table of `contributors.md`, i.e.,
+    `Name`, `Personal email`, `School email`, `GitHub`, and `Project`, plus `Role`
+  - If the file does not exist, `update` and `set` stop with an error and change
+    nothing
 
 ### `R3` (Team of a project)
 
 - The team is the set of people whose `Project` cell names the project, with the
   matching of [`R1`](#r1-project-lookup)
   - A cell can hold many values separated by commas
+  - An empty cell, or a cell with only `-`, names no project
 
 ### `R4` (Role of a person)
 
@@ -83,11 +99,15 @@
 ### `R5` (Accounts of a person)
 
 - The tool finds the accounts of a person in their row
-  - GitHub: every login of the person gets the role
-  - Drive and Asana: if any email of the person is a direct member, no second email
-    is added
-  - Drive and Asana: otherwise, the personal email is added, or the school email if
-    there is no personal one
+  - GitHub: a person has at most one login. More than one in a cell stops the run, as
+    in [`R18`](#r18-stop-on-unsafe-input)
+  - Drive and Asana: a person can have several emails, also in one cell, separated by
+    commas
+  - Drive and Asana: if any email of the person is a direct member, no other email is
+    added. If several are direct members, all of them stay, each with the role of the
+    table
+  - Drive and Asana: otherwise, the first personal email is added, or the first
+    school email if there is no personal one
   - Only direct access counts. A person with only inherited access also gets direct
     access, so they keep it if the access to the parent folder ends. The inherited
     access is reported, as in [`R19`](#r19-access-that-is-only-reported)
@@ -96,6 +116,15 @@
     - E.g., `Ana.Demo@example.com` and `ana.demo@example.com` are the same account
     - E.g., `ana.demo@example.com` and `anademo@example.com` are two accounts
   - A person with no account for a service is reported, and the run goes on
+
+### `R25` (Bots)
+
+- A bot is a normal user: it has a row in the table, and every requirement on a
+  person holds for it
+  - A bot with no row in the table is removed like any other direct member
+  - The tool takes an account as a bot when its email ends in `gserviceaccount.com`
+    - E.g., `demo-bot@example-project.iam.gserviceaccount.com`
+  - The list of changes marks each bot, as in [`R20`](#r20-report-each-change)
 
 ### `R6` (Assignee mismatch)
 
@@ -125,25 +154,24 @@
   - The only exceptions are in [`R13`](#r13-owner-is-never-changed),
     [`R14`](#r14-admins-are-not-removed),
     [`R19`](#r19-access-that-is-only-reported), and
-    [`R22`](#r22-drive-owner-is-never-changed)
-  - For a service account, see question 17 in [Open Questions](#open-questions)
-  - For two accounts of one person, see question 18 in
-    [Open Questions](#open-questions)
+    [`R22`](#r22-resource-owner-is-never-changed)
 
 ### `R9` (Repeated update of Drive and Asana)
 
 - After an `--action update` with no failure and with the removals confirmed, a
   second one, with no change to the table and to the resources, makes no write call
   to Drive and Asana, and reports zero changes for them
-  - For GitHub, see question 1 in [Open Questions](#open-questions)
+  - For GitHub, the second update sends the same roles again, and the report says
+    `sent`, not `changed`
 
 ### `R10` (Update GitHub)
 
-- `--action update` sends the role of the table for every GitHub login of the team,
-  and the role `NONE` for every other login of the table
-  - It sends nothing for a login of the owner, also when the owner is on the team, as
-    in [`R13`](#r13-owner-is-never-changed)
-  - It never sends `NONE` for a login of a person with role `admin`
+- `--action update` sends the role of the table for the GitHub login of each person
+  of the team, and the role `NONE` for every other login of the table
+  - It sends nothing for the login of the owner, also when the owner is on the team,
+    as in [`R13`](#r13-owner-is-never-changed)
+  - It sends nothing for a person with role `admin` who is not on the team, as in
+    [`R14`](#r14-admins-are-not-removed)
   - It sends nothing for an account that is not in the table, and prints that such
     accounts keep their access
 
@@ -152,18 +180,24 @@
 - A backup is one file with the project, the timestamp, and the email and exact role,
   see [`R23`](#r23-exact-roles-of-the-service), of each direct member of each Drive
   folder and of the Asana board
-  - By default it is saved in `~/.set_perms/backups/`, outside of any Git repo, since
-    it holds personal emails
+  - It is saved in `~/.set_perms/backups/`, outside of any Git repo, since it holds
+    personal emails. No option changes the dir
+  - The tool never deletes a backup
   - It holds no GitHub access, since GitHub cannot be listed
 
 ### `R12` (Restore a backup)
 
 - After `--action set --input_file <BACKUP>` with no failure and with the removals
-  confirmed, the direct members of each Drive folder and of the Asana board, and
-  their roles, are those of the backup
+  confirmed, the direct members of each Drive folder and of the Asana board in the
+  backup, and their roles, are those of the backup
   - The only exceptions are in [`R13`](#r13-owner-is-never-changed),
     [`R19`](#r19-access-that-is-only-reported), and
-    [`R22`](#r22-drive-owner-is-never-changed)
+    [`R22`](#r22-resource-owner-is-never-changed)
+  - It follows the backup also for a person with role `admin`, who can be removed or
+    get another role. The list of changes marks them, as in
+    [`R20`](#r20-report-each-change)
+  - It does not change a resource of the project that is not in the backup, and
+    reports it
   - Without `--input_file`, the run stops with an error and changes nothing
   - It makes no write call to GitHub, and prints that GitHub is not restored
 
@@ -175,6 +209,21 @@
   - E.g., a member with the Drive role `commenter` is listed and saved as
     `commenter`. If an update makes the member a `writer`, `set` with the backup of
     that update makes the member a `commenter` again
+
+### `R26` (Only guests in Asana)
+
+- The tool adds a person who is outside the Asana workspace only as a guest, and
+  never in a way that uses a paid seat
+  - For a person who is already in the workspace, the tool changes only the access to
+    the board
+  - If the tool cannot add the person as a guest, it sends no invitation, and the
+    person is a failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
+  - For what the API allows, see `V3` in [To Verify](#to-verify)
+
+### `R27` (Notification emails)
+
+- Where Drive or Asana allows the choice, a person gets an email for a new access,
+  and no email for a role change or a removal
 
 ## Requirements: Safety
 
@@ -189,8 +238,7 @@
 
 - `--action update` never removes a person with role `admin`, also when the person is
   not on the team
-  - For the role of an admin who is not on the team, see question 20 in
-    [Open Questions](#open-questions)
+  - An admin who is not on the team keeps their current role, and is reported
 
 ### `R15` (Dry run makes no write calls)
 
@@ -198,51 +246,73 @@
   Drive, GitHub, and Asana
   - For Drive and Asana, the run prints the same changes that the real run would make
   - For GitHub, the run prints the roles to send, not the differences
-  - A dry run asks for no confirmation, since it removes nobody
+  - A dry run asks for no confirmation and saves no backup, since it changes nothing
 
 ### `R16` (Backup before the first change)
 
-- `--action update` saves a complete backup before its first write call to any
-  service
-  - If it cannot read a Drive folder or the Asana board, or cannot save the file, it
-    stops and makes no write call
+- `--action update` and `--action set` save a complete backup before their first
+  write call to any service
+  - If the tool cannot read a Drive folder or the Asana board, or cannot save the
+    file, it stops and makes no write call
 
 ### `R17` (Removals need a confirmation)
 
-- If a run without `--dry_run` would remove a direct member from Drive or Asana, it
-  first prints all the changes and asks for a confirmation
-  - Without an explicit yes, it removes nobody
-  - This holds for `--action update` and for `--action set`
-  - For GitHub, see question 2 in [Open Questions](#open-questions)
-  - For a lower role, see question 21 in [Open Questions](#open-questions)
+- A run without `--dry_run` and without `--no_confirm` prints all the changes and
+  asks for one confirmation before its first write call, if it has at least one of
+  these removals:
+  - Drive and Asana, in `update` and in `set`: a direct member to remove
+  - GitHub, in `update`: a login that gets the role `NONE`
+    - The tool cannot see who has access to the GitHub project, so it lists each of
+      these logins as a "possible removal", and asks at every run
+- Without an explicit yes, the run stops and makes no write call, so it does not
+  apply the additions and the role changes either
+- A lower role needs no confirmation. The report shows the old and the new role, as
+  in [`R20`](#r20-report-each-change)
+
+### `R28` (Skip the confirmations)
+
+- With `--no_confirm`, `--action update` and `--action set` ask for no confirmation,
+  also for the GitHub removals
+  - The run still prints all the changes before its first write call
+  - It never skips the backup of [`R16`](#r16-backup-before-the-first-change) or the
+    stops of [`R18`](#r18-stop-on-unsafe-input)
 
 ### `R18` (Stop on unsafe input)
 
 - An action that changes access stops with an error, and makes no write call, in each
-  of these cases:
-  - No person is assigned to the project
+  of the cases below, also with `--dry_run` and with `--no_confirm`
+- `--action update` and `--action set` stop when:
   - The table has no owner row
+  - A `GitHub` cell of the table has more than one login. The error names the row
+  - A `Role` value is not one of the four roles, or a `Project` value does not match
+    exactly one project. The error has the row number and the value
   - A Drive folder of the project contains, at any level, a folder of another
     project, or the tool cannot check it
-- For the stops that can block `--action set`, see question 19 in
-  [Open Questions](#open-questions)
+  - Another project lists the same Drive folder, GitHub project, or Asana board. The
+    error names the two projects
+- Only `--action update` stops when:
+  - No person is assigned to the project
+    - `--action set` goes on, since its members come from the backup
+- Only `--action set` stops when:
+  - The backup is of another project
+  - The backup has a resource that the project no longer lists
 
 ### `R19` (Access that is only reported)
 
 - The tool reports the access below, and never changes it:
   - Drive permissions of type `anyone`, `domain`, or `group`
-  - Drive permissions inherited from a parent folder
+  - Drive permissions inherited from a parent folder. If the tool cannot tell whether
+    a permission is inherited, it takes it as inherited, see `V1` in
+    [To Verify](#to-verify)
   - Asana access that comes from a team or from the workspace
 
-### `R22` (Drive owner is never changed)
+### `R22` (Resource owner is never changed)
 
-- No action makes a write call that changes or removes a Drive permission with the
-  role `owner`, or that gives the role `owner` to an account
-  - This holds when the Drive owner is not GP, is not in the table, or has another
-    role in the table or in the backup
-  - The run reports the Drive owner of each folder, and goes on
-  - For the owner of an Asana board, see question 22 in
-    [Open Questions](#open-questions)
+- No action makes a write call that changes or removes the Drive owner of a folder or
+  the board owner of an Asana board, or that makes an account the owner of one
+  - This holds when the owner of the resource is not GP, is not in the table, or has
+    another role in the table or in the backup
+  - The run reports the owner of each folder and of the board, and goes on
 
 ## Requirements: Reports and Errors
 
@@ -253,6 +323,8 @@
   - For Drive and Asana, the change is added, removed, or role changed
   - For a role changed, the line has the old and the new role
   - For GitHub, the line has only the role sent, since the old role is not known
+  - The line of a bot has the mark `bot`
+  - In `--action set`, the line of a person with role `admin` has the mark `admin`
   - The run ends with the number of changes per resource
 
 ### `R21` (One failure does not stop the run)
@@ -269,6 +341,8 @@
   - GitHub teams and Asana teams
   - Slack channels and mailing lists
 - Changing more than one project per run
+- Refusing a project by its name: there is no list of refused projects
+- Running the update in CI when the table changes: GP runs the tool by hand
 - Finding or removing accounts of a GitHub project that are not in the table
 - Restoring the access to a GitHub project
 - Giving a person different roles in different projects
@@ -294,180 +368,64 @@
 - GP runs the tool with their own accounts
   - GP does not own every resource: on a Drive folder of another person, GP can be
     only an editor who is allowed to share it
-  - This corrects the idea, which says that GP logs in as the owner of the folders.
-    GP needs to update the idea
   - A change that the service refuses, e.g., since GP cannot share the folder, is a
     failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
   - The GitHub token needs the `project` scope
 - The Drive folders are in My Drive, not in a shared drive. For their inherited
-  permissions, see question 15 in [Open Questions](#open-questions)
-- Note for the design: a backup must be readable only by GP, since it holds personal
-  emails
+  permissions, see `V1` in [To Verify](#to-verify)
+- Note for the design: the table and the backups must be readable only by GP, since
+  they hold personal emails
 - The GitHub API can change the collaborators of a project, but has no field to list
   them, see
   [GitHub Limitation](/specs/HelpersTask1140_Sync_project_permissions/idea.md#github-limitation)
-- The table has no `Role` column and no owner row yet: the
+- The table is still in `contributors.md`, and does not follow the requirements yet:
+  the
   [TODOs](/specs/HelpersTask1140_Sync_project_permissions/idea.md#todos-before-the-first-real-run)
   of the idea come before the first real run
 - The repos `helpers` and `gpsaggese.github.io` are public:
-  - No backup, real email, or access of a real person goes in a doc, a test, or a
-    commit
+  - No table, backup, real email, or access of a real person goes in a doc, a test,
+    or a commit
   - The tests use fake services and made-up people, and never call the real ones
 
 ## Open Questions
 
-- Each question has a recommendation and the risk
-  - The recommendation is the default. The question stays open until GP decides
+- No decision is open: GP answered the questions, and the defaults that GP did not
+  object to are now requirements
+- The checks in [To Verify](#to-verify) are still open
 
-1. **GitHub in a second run**: the idea says that a second run makes no changes, but
-   also that each run sends all the GitHub roles again. Which one holds?
-   - **Recommendation**: "no changes" is only for Drive and Asana, as in
-     [`R9`](#r9-repeated-update-of-drive-and-asana). For GitHub, the same input sends
-     the same roles, and the report says "sent", not "changed"
-   - **Risk**: GP reads "sent" as a real change, or trusts a report of zero changes
-     that does not cover GitHub. A role changed by hand on GitHub is overwritten with
-     no notice
-2. **Confirmation of GitHub removals**: the tool cannot see who has access, so it
-   does not know if `NONE` removes somebody. When does it ask?
-   - **Recommendation**: list every login that gets `NONE`, call them "possible
-     removals", and ask for a confirmation every time. Before the design, test on a
-     throwaway board if the API call returns the current collaborators, with GP's OK
-   - **Risk**: with no question, a person loses access with no warning and with no
-     backup. With a question at each run, GP gets used to answering yes
-3. **Projects to refuse**: `Class projects` is safe only while nobody is assigned to
-   it. One row of the table that names it lets the tool remove every student who is a
-   direct member. How do we protect it?
-   - **Recommendation**: keep a list of projects that the tool always refuses for
-     `update` and `set`, starting with `Class projects`
-   - **Risk**: without the list, one edit of the table and one yes remove a whole
-     class. With the list, a new class project is not protected until somebody adds
-     it
-4. **Resource shared by two projects**: what happens when two projects list the same
-   folder, GitHub project, or board? The idea covers only a parent folder
-   - **Recommendation**: stop with an error that names the two projects, as for a
-     parent folder
-   - **Risk**: without the check, the update of one project removes the team of the
-     other, and the two updates undo each other
-5. **Life of the backups**: how long do we keep them, does a dry run save one, and
-   can GP choose another dir? The idea says "by default", but gives no option for the
-   dir
-   - **Recommendation**: never delete a backup automatically, save none in a dry run,
-     and add no option for now
-   - **Risk**: old files keep the emails of people who left. Deleting them too early
-     removes the only way to undo an update
-6. **Unknown values in the table**: what happens when a `Project` value matches no
-   project, or a `Role` value is not one of the four roles?
-   - **Recommendation**: stop before any change on an unknown `Role`. For an unknown
-     `Project`, also stop, and print the row number and the value. Treat `-` as empty
-   - **Risk**: with only a warning, a typo in `Project` takes a person off the team,
-     and the update removes their access. With a stop, a typo in one row blocks the
-     updates of all the projects
-7. **Backup before `set`**: does `--action set` save a backup before it overwrites
-   the access? The idea says "one file per run", but lists the backup only for
-   `update`
-   - **Recommendation**: yes, with the same rule as
-     [`R16`](#r16-backup-before-the-first-change)
-   - **Risk**: without it, a restore with the wrong file cannot be undone
-8. **Notification emails**: does a person get an email when they get access?
-   - **Recommendation**: send the email for a new access, and none for a role change
-     or a removal, where the service allows the choice
-   - **Risk**: with no email, people do not know that they have access. With emails,
-     a wrong update writes to many people, and that cannot be undone
-9. **Asana members and guests**: does an email outside the Asana workspace join as a
-   member or as a guest, does it use a paid seat, and can the API invite it?
-   - **Recommendation**: only a guest, and never a paid seat. Until this is checked
-     in the Asana docs, report the person as a failure and do not invite them
-   - **Risk**: an update adds costs, or gives access to more than the board. If a
-     pending invitation is not visible, each run invites the person again
-10. **Update in CI**: do we run the update when the table changes? -> Project
-    - **Recommendation**: not in this project. GP runs the tool by hand
-    - **Risk**: in CI nobody confirms the removals, the backups hold personal emails,
-      and the tokens of GP are in a public repo's CI. By hand, the access is old
-      until GP runs the tool
-11. **Answer "no" to the confirmation**: does the run stop, or does it apply the
-    additions and the role changes and skip only the removals?
-    - **Recommendation**: stop and make no write call
-    - **Risk**: if the run goes on, GP gets changes after saying no. If it stops, GP
-      cannot add a person without accepting the removals
-12. **Admins in a restore**: can `--action set` remove or change a person with role
-    `admin`? The idea protects admins in `update`, but only the owner in `set`
-    - **Recommendation**: follow the backup, as in [`R12`](#r12-restore-a-backup),
-      and mark the admins in the list to confirm
-    - **Risk**: an old backup removes an admin added after it. If admins are
-      protected, the restore does not give back the access in the file
-13. **Backup that does not match the project**: what does `--action set` do with a
-    backup of another project, or with a resource that the project no longer lists?
-    - **Recommendation**: stop before any change in both cases
-    - **Risk**: without the check, one wrong file name overwrites the access of
-      another project. With it, GP cannot restore after changing the links of a
-      project
-14. **Private place of the table**: the idea moves the table out of
-    `contributors.md`, since the repo is public, but the links of the projects stay
-    there. Where does the table go, and how does the tool get the two files with one
-    `--contributors_file`?
-    - **Recommendation**: GP picks the private place before the design. Read the
-      table and the links from two files, each with its own option
-    - **Risk**: if the table does not move, the emails stay public, and the new
-      `Role` column also publishes who has which access. The design of the input
-      changes if we decide late
-15. **Inherited permissions in Drive**: can the tool tell an inherited permission
-    from a direct one, for a folder in My Drive? The idea leaves it to verify
-    - **Recommendation**: check it in the Drive docs and with a read-only call before
-      the design. If the tool cannot tell, it reports the permission and does not
-      change it
-    - **Risk**: the tool takes an inherited permission for a direct one, and tries to
-      remove a person who has access through the parent folder.
-      [`R19`](#r19-access-that-is-only-reported) then does not hold
-16. **Access levels in Asana**: does the API accept `viewer`, `editor`, and `admin`
-    for a member of a board? The idea leaves it to verify
-    - **Recommendation**: check it in the Asana docs before the design, and change
-      the roles table of the idea if a level is missing
-    - **Risk**: the tool cannot set the role of the table, or each run finds a
-      difference and [`R9`](#r9-repeated-update-of-drive-and-asana) does not hold
-17. **Service accounts**: a Drive folder can have a direct member that is a bot,
-    e.g., `demo-bot@example-project.iam.gserviceaccount.com`. It is not in the table,
-    so [`R8`](#r8-update-drive-and-asana) removes it. A bot added after a backup is
-    also removed by [`R12`](#r12-restore-a-backup). Do we keep it?
-    - **Recommendation**: report every address that ends in `gserviceaccount.com`,
-      and never remove it, in `update` and in `set`
-    - **Risk**: if the tool removes it, the scripts that use the bot stop working
-      with no clear reason. If the tool keeps it, a bot that nobody needs keeps its
-      access until GP removes it by hand
-18. **Two accounts of one person**: what happens when both emails of a person already
-    have access? [`R5`](#r5-accounts-of-a-person) only says not to add a second one
-    - **Recommendation**: keep both, and give both the role of the table
-    - **Risk**: if the tool removes one, it can be the account that the person uses.
-      If it keeps both with different roles, a `viewer` can still edit with the other
-      account
-19. **Stops that block a restore**: [`R18`](#r18-stop-on-unsafe-input) stops
-    `--action set` also when nobody is assigned to the project, or when a folder now
-    contains a folder of another project. Do they block an undo?
-    - **Recommendation**: for `set`, require the owner row but not a team, since the
-      members come from the backup and not from the table. Keep the stop for a folder
-      that contains another project
-    - **Risk**: with the stop on the team, GP removes the last person from the table
-      and cannot undo the previous update. Without it, `set` can give access back to
-      people that the table no longer has, so GP must read the list of changes. With
-      the stop on the folder, GP must fix the links or restore that folder by hand
-20. **Role of an admin who is not on the team**: [`R14`](#r14-admins-are-not-removed)
-    only says that `update` does not remove them. What happens to their role?
-    - **Recommendation**: keep the current role, and report the person
-    - **Risk**: if the tool changes the role, it changes a person that nobody
-      assigned to the project. If it keeps the role, an admin can stay with a role
-      lower or higher than the one of the table until GP changes it by hand
-21. **Confirmation of a lower role**: from `writer` to `reader` a person can no
-    longer edit, but [`R17`](#r17-removals-need-a-confirmation) asks only for a
-    removal. Does a lower role also need a confirmation?
-    - **Recommendation**: yes, the same confirmation as a removal, in `update` and in
-      `set`, for Drive and Asana
-    - **Risk**: without it, an empty `Role` cell, which means `editor`, lowers an
-      admin of a board with no question. With it, GP answers more questions and can
-      get used to saying yes
-22. **Owner of an Asana board**: a board can be owned by a person other than GP.
-    [`R22`](#r22-drive-owner-is-never-changed) protects only the owner of a Drive
-    folder. Do we protect the owner of a board?
-    - **Recommendation**: yes, report the owner of the board and never change them,
-      as in [`R22`](#r22-drive-owner-is-never-changed)
-    - **Risk**: without it, an update can remove the person who manages the board.
-      With it, an owner who left the project keeps the access until GP changes it by
-      hand
+### To Verify
+
+- Each item needs a check of an API before the design. Until then, the default holds
+
+1. **`V1`: inherited permissions in Drive**. Can the tool tell an inherited
+   permission from a direct one, for a folder in My Drive?
+   - **Check**: the Drive docs and a read-only call
+   - **Default**: if the tool cannot tell, it takes the permission as inherited, so
+     it reports it and does not change it
+   - **Affects**: [`R5`](#r5-accounts-of-a-person),
+     [`R8`](#r8-update-drive-and-asana),
+     [`R9`](#r9-repeated-update-of-drive-and-asana), and
+     [`R19`](#r19-access-that-is-only-reported)
+2. **`V2`: access levels in Asana**. Does the API accept `viewer`, `editor`, and
+   `admin` for a member of a board, also when the member is a guest?
+   - **Check**: the Asana docs
+   - **Default**: the levels of the
+     [Roles](/specs/HelpersTask1140_Sync_project_permissions/idea.md#roles) table of
+     the idea. If a level is missing, that table changes
+   - **Affects**: [`R4`](#r4-role-of-a-person) and
+     [`R9`](#r9-repeated-update-of-drive-and-asana)
+3. **`V3`: guests in Asana**. Can the API invite an email outside the workspace as a
+   guest, with no paid seat? Can the tool see an invitation that is still pending?
+   What happens with the email of a bot?
+   - **Check**: the Asana docs
+   - **Default**: a person outside the workspace is a failure and gets no invitation
+   - **Affects**: [`R9`](#r9-repeated-update-of-drive-and-asana),
+     [`R25`](#r25-bots), and [`R26`](#r26-only-guests-in-asana)
+4. **`V4`: collaborators of a GitHub project**. Does `updateProjectV2Collaborators`
+   return all the current collaborators?
+   - **Check**: a test on a throwaway board, only with the OK of GP, since it is a
+     write call
+   - **Default**: GitHub cannot be listed
+   - **Affects**: [`R7`](#r7-list-the-access), [`R10`](#r10-update-github), and
+     [`R11`](#r11-content-and-place-of-a-backup). The confirmation of
+     [`R17`](#r17-removals-need-a-confirmation) stays in any case
