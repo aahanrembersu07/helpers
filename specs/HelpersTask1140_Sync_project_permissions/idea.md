@@ -54,6 +54,7 @@
 
 - `owner` is me: the script never adds, changes, or removes this row
   - The row lists all my emails and my GitHub login
+- If Asana refuses `viewer`, use `commenter`
 
 ## Identity
 
@@ -66,6 +67,10 @@
     personal one
 - **Asana**: add people from outside the workspace only as guests, never with a
   paid seat
+  - If the script cannot tell that a guest is free, send nothing and report a
+    failure
+- **Bots**: if a bot has no account in a service (e.g., Asana), report it and go
+  on. Never invite it to Asana
 
 # Interface
 
@@ -146,6 +151,8 @@
 - Report, but do not change:
   - Drive permissions of type `anyone`, `domain`, or `group`
   - Drive permissions inherited from a parent folder
+    - If the inherited role is higher than the role in the table, report the
+      person. It is not a failure or a change
   - Asana access that comes from a team or the workspace
 - If one change fails (e.g., no Google account for an email), continue with the
   others, list the failures at the end, and exit with an error
@@ -190,6 +197,10 @@
 
 - Whether the output of `updateProjectV2Collaborators` returns all the current
   collaborators (test on a throwaway board); if so, GitHub can be listed
-- Which Asana access levels the API accepts, and whether it can invite a guest
-  by email with no paid seat
-- How the Drive API marks inherited permissions for folders in My Drive
+- Whether Asana accepts `viewer`, which levels a guest can have, and whether a
+  pending guest is in the member list (test on a throwaway board)
+- Whether the Asana workspace is an organization, where guests are free, or a
+  plain workspace, where they can use a paid seat
+- How the Drive API marks inherited permissions for folders in My Drive, and what
+  it does with a direct role that is not higher than the inherited one (read-only
+  call)

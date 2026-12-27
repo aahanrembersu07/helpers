@@ -94,6 +94,8 @@
   - The role gives the access level of each service in the
     [Roles](/specs/HelpersTask1140_Sync_project_permissions/idea.md#roles) table of
     the idea
+  - If Asana refuses `viewer`, the role `viewer` gives `commenter` in Asana, see `V2`
+    in [To Verify](#to-verify)
   - An empty cell means `editor`
 
 ### `R5` (Accounts of a person)
@@ -111,17 +113,26 @@
   - Only direct access counts. A person with only inherited access also gets direct
     access, so they keep it if the access to the parent folder ends. The inherited
     access is reported, as in [`R19`](#r19-access-that-is-only-reported)
+    - The exception is an inherited role higher than the role of the table, see
+      [`R19`](#r19-access-that-is-only-reported)
   - Emails and GitHub logins are compared without regard to case and to the spaces
     around them, and with no other change
     - E.g., `Ana.Demo@example.com` and `ana.demo@example.com` are the same account
     - E.g., `ana.demo@example.com` and `anademo@example.com` are two accounts
-  - A person with no account for a service is reported, and the run goes on
+  - A person with no account for a service is reported, and the run goes on. This is
+    not a change and not a failure
+    - A person has no account for a service if their row has no login or no email for
+      it. For a bot in Asana, see [`R25`](#r25-bots)
 
 ### `R25` (Bots)
 
 - A bot is a normal user: it has a row in the table, and every requirement on a
-  person holds for it
+  person holds for it, except the invitation to Asana
   - A bot with no row in the table is removed like any other direct member
+  - A bot with no account for a service is reported, and the run goes on, as in
+    [`R5`](#r5-accounts-of-a-person)
+    - In Asana, a bot that is not in the workspace has no account. The tool never
+      invites it
   - The tool takes an account as a bot when its email ends in `gserviceaccount.com`
     - E.g., `demo-bot@example-project.iam.gserviceaccount.com`
   - The list of changes marks each bot, as in [`R20`](#r20-report-each-change)
@@ -151,7 +162,11 @@
     inherited access
   - It changes the roles that differ
   - It removes every other direct member, also an account that is not in the table
-  - The only exceptions are in [`R13`](#r13-owner-is-never-changed),
+  - It cannot lower an inherited role, so a person whose inherited role is higher
+    than the role of the table is only reported, as in
+    [`R19`](#r19-access-that-is-only-reported)
+  - The only exceptions are in [`R5`](#r5-accounts-of-a-person) for a person with no
+    account, [`R13`](#r13-owner-is-never-changed),
     [`R14`](#r14-admins-are-not-removed),
     [`R19`](#r19-access-that-is-only-reported), and
     [`R22`](#r22-resource-owner-is-never-changed)
@@ -161,6 +176,8 @@
 - After an `--action update` with no failure and with the removals confirmed, a
   second one, with no change to the table and to the resources, makes no write call
   to Drive and Asana, and reports zero changes for them
+  - A person who is only reported, as in [`R19`](#r19-access-that-is-only-reported),
+    is not a change
   - For GitHub, the second update sends the same roles again, and the report says
     `sent`, not `changed`
 
@@ -216,9 +233,16 @@
   never in a way that uses a paid seat
   - For a person who is already in the workspace, the tool changes only the access to
     the board
-  - If the tool cannot add the person as a guest, it sends no invitation, and the
-    person is a failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
-  - For what the API allows, see `V3` in [To Verify](#to-verify)
+  - The tool invites a person only if it can tell that the guest is free, i.e., if
+    both are true:
+    - The workspace is an organization
+    - The domain of the email is not one of the domains of the organization, since
+      such a person joins as a paid member
+  - In every other case, e.g., in a plain workspace, the tool sends no invitation,
+    and the person is a failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
+  - A person with an invitation that is not accepted yet is not invited again
+  - A bot is never invited, and is not a failure, see [`R25`](#r25-bots)
+  - For what is still open, see `V3` in [To Verify](#to-verify)
 
 ### `R27` (Notification emails)
 
@@ -305,6 +329,14 @@
     a permission is inherited, it takes it as inherited, see `V1` in
     [To Verify](#to-verify)
   - Asana access that comes from a team or from the workspace
+- If a person of the team has an inherited role on a Drive folder that is higher than
+  the role of the table, `--action update` makes no write call for the person on that
+  folder, and reports the person. This is not a change and not a failure
+  - From low to high, the roles are `reader`, `commenter`, and `writer`
+  - E.g., a `viewer` who is a `writer` of the parent folder is reported, since Drive
+    cannot lower an inherited role on a subfolder
+- The report of an inherited permission does not name the parent folder, since Drive
+  gives it only for shared drives
 
 ### `R22` (Resource owner is never changed)
 
@@ -370,6 +402,8 @@
     only an editor who is allowed to share it
   - A change that the service refuses, e.g., since GP cannot share the folder, is a
     failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
+  - On an Asana board, GP needs the access level that the board asks for to manage
+    its members
   - The GitHub token needs the `project` scope
 - The Drive folders are in My Drive, not in a shared drive. For their inherited
   permissions, see `V1` in [To Verify](#to-verify)
@@ -395,32 +429,51 @@
 
 ### To Verify
 
-- Each item needs a check of an API before the design. Until then, the default holds
+- Each item needs a check of an API before the design, since the docs are not enough.
+  Until then, the default holds
 
-1. **`V1`: inherited permissions in Drive**. Can the tool tell an inherited
-   permission from a direct one, for a folder in My Drive?
-   - **Check**: the Drive docs and a read-only call
+1. **`V1`: inherited permissions in Drive**. Does the field `inherited` tell an
+   inherited permission from a direct one, for a folder in My Drive? What happens
+   when the tool adds a direct role that is not higher than the inherited one?
+   - **Docs**: the
+     [reference](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions)
+     says that the field is always there, but the
+     [guide](https://developers.google.com/workspace/drive/api/guides/manage-sharing)
+     explains it only for shared drives. The second question is not in the docs
+   - **Check**: a read-only call on a folder in My Drive, if possible one where a
+     person has both kinds of access
    - **Default**: if the tool cannot tell, it takes the permission as inherited, so
-     it reports it and does not change it
+     it reports it and does not change it. A direct role that Drive refuses is a
+     failure as in [`R21`](#r21-one-failure-does-not-stop-the-run)
    - **Affects**: [`R5`](#r5-accounts-of-a-person),
      [`R8`](#r8-update-drive-and-asana),
-     [`R9`](#r9-repeated-update-of-drive-and-asana), and
-     [`R19`](#r19-access-that-is-only-reported)
-2. **`V2`: access levels in Asana**. Does the API accept `viewer`, `editor`, and
-   `admin` for a member of a board, also when the member is a guest?
-   - **Check**: the Asana docs
-   - **Default**: the levels of the
-     [Roles](/specs/HelpersTask1140_Sync_project_permissions/idea.md#roles) table of
-     the idea. If a level is missing, that table changes
+     [`R9`](#r9-repeated-update-of-drive-and-asana), [`R12`](#r12-restore-a-backup),
+     and [`R19`](#r19-access-that-is-only-reported)
+2. **`V2`: access levels in Asana**. Does the API accept `viewer` for a member of a
+   board? Which levels can a guest have?
+   - **Docs**: `editor` and `admin` are accepted. For `viewer` the
+     [docs](https://developers.asana.com/reference/createmembership) are not clear:
+     it is not in the levels to send, but it is in the levels that come back. The
+     levels of a guest are not in the docs
+   - **Check**: a test on a throwaway board, only with the OK of GP, since it is a
+     write call
+   - **Default**: `viewer`, or `commenter` if Asana refuses `viewer`
    - **Affects**: [`R4`](#r4-role-of-a-person) and
      [`R9`](#r9-repeated-update-of-drive-and-asana)
-3. **`V3`: guests in Asana**. Can the API invite an email outside the workspace as a
-   guest, with no paid seat? Can the tool see an invitation that is still pending?
-   What happens with the email of a bot?
-   - **Check**: the Asana docs
-   - **Default**: a person outside the workspace is a failure and gets no invitation
-   - **Affects**: [`R9`](#r9-repeated-update-of-drive-and-asana),
-     [`R25`](#r25-bots), and [`R26`](#r26-only-guests-in-asana)
+3. **`V3`: guests in Asana**. Is the Asana workspace an organization or a plain
+   workspace? Is a person with a pending invitation in the member list of the board?
+   What does the call that adds a member do with an email outside the workspace?
+   - **Docs**: the API
+     [invites by email](https://developers.asana.com/reference/adduserforworkspace),
+     but has no option to ask for a guest. The
+     [help page on the plans](https://help.asana.com/s/article/asana-subscriptions-and-pricing?language=en_US),
+     read only as an excerpt, says that a guest is free in an organization, and
+     counts as paid in a plain workspace
+   - **Check**: GP answers the first question. The others need the same test as `V2`
+   - **Default**: [`R26`](#r26-only-guests-in-asana), i.e., no invitation if the tool
+     cannot tell that the guest is free
+   - **Affects**: [`R9`](#r9-repeated-update-of-drive-and-asana) and
+     [`R26`](#r26-only-guests-in-asana)
 4. **`V4`: collaborators of a GitHub project**. Does `updateProjectV2Collaborators`
    return all the current collaborators?
    - **Check**: a test on a throwaway board, only with the OK of GP, since it is a
